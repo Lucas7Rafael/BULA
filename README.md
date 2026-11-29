@@ -38,7 +38,7 @@ Anderson Leite
 Guilherme André
 Kaio Barros
 Lucas Rafael
-Maria Laura
+Laura Betina
 
 ## Regras do CRUD
 
