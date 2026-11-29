@@ -1,92 +1,161 @@
+
 from getpass import getpass
+from hashlib import sha256
+
 from models.usuario_model import criar_usuario
 from utils.arquivos import ler_registros, salvar_registro
-from utils.validacoes import validar_email, validar_nome, validar_telefone, validar_senha
-from hashlib import sha256
+from utils.validacoes import (
+    validar_nome,
+    validar_telefone,
+    validar_email,
+    validar_senha
+)
 
 ARQUIVO = "database/usuarios.txt"
 
 
+# Gera o ID do usuário
 def gerar_id(registros):
-    maior = 0
-    for registro in registros:
+    maior_id = 0
+
+    for usuario in registros:
         try:
-            maior = max(maior, int(registro["id"]))
+            numero = int(usuario["id"])
+
+            if numero > maior_id:
+                maior_id = numero
+
         except (KeyError, ValueError):
-            pass
-    return str(maior + 1)
+            continue
+
+    return str(maior_id + 1)
 
 
+# Cadastra um usuário
 def cadastrar_usuario():
-    print("\n--- CADASTRO DE USUÁRIO ---")
+    print("\n--- CADASTRO ---")
+
     nome = input("Nome completo: ").strip()
+
     while not validar_nome(nome):
-        print("Informe um nome válido.")
+        print("Nome inválido.")
         nome = input("Nome completo: ").strip()
 
     telefone = input("Telefone: ").strip()
+
     while not validar_telefone(telefone):
-        print("Telefone inválido. Informe DDD e número.")
+        print("Telefone inválido.")
         telefone = input("Telefone: ").strip()
 
     email = input("E-mail: ").strip().lower()
+
     while not validar_email(email):
         print("E-mail inválido.")
         email = input("E-mail: ").strip().lower()
 
     registros = ler_registros(ARQUIVO)
-    while any(r["email"] == email for r in registros):
-        print("Já existe um cadastro com esse e-mail.")
-        email = input("Informe outro e-mail: ").strip().lower()
-        while not validar_email(email):
-            email = input("E-mail inválido. Digite novamente: ").strip().lower()
 
-    print("\nPerfil de utilização:")
-    print("1 - Vou gerenciar meus próprios medicamentos")
-    print("2 - Vou gerenciar medicamentos de outra pessoa")
-    print("3 - Posso fazer as duas coisas")
-    perfil = input("Escolha: ").strip()
+    # Verifica se o e-mail já existe
+    email_existe = True
+
+    while email_existe:
+        email_existe = False
+
+        for usuario in registros:
+            if usuario["email"] == email:
+                email_existe = True
+                break
+
+        if email_existe:
+            print("E-mail já cadastrado.")
+            email = input("Digite outro e-mail: ").strip().lower()
+
+            while not validar_email(email):
+                print("E-mail inválido.")
+                email = input("E-mail: ").strip().lower()
+
+    # Escolha do perfil
+    print("\n1 - Usuário")
+    print("2 - Cuidador")
+    print("3 - Ambos")
+
+    perfil = input("Escolha seu perfil: ").strip()
+
     while perfil not in ("1", "2", "3"):
-        perfil = input("Digite 1, 2 ou 3: ").strip()
-    perfil = {"1": "proprio", "2": "cuidador", "3": "ambos"}[perfil]
+        print("Opção inválida.")
+        perfil = input("Escolha 1, 2 ou 3: ").strip()
 
-    senha = getpass("Crie uma senha (mínimo 6 caracteres): ")
+    if perfil == "1":
+        perfil = "proprio"
+    elif perfil == "2":
+        perfil = "cuidador"
+    else:
+        perfil = "ambos"
+
+    # Criação da senha
+    senha = getpass("Crie sua senha: ")
+
     while not validar_senha(senha):
         print("A senha precisa ter pelo menos 6 caracteres.")
-        senha = getpass("Crie uma senha: ")
-    confirmar = getpass("Confirme a senha: ")
+        senha = getpass("Crie sua senha: ")
+
+    confirmar = getpass("Confirme sua senha: ")
+
     while senha != confirmar:
         print("As senhas não coincidem.")
-        senha = getpass("Digite a senha novamente: ")
-        confirmar = getpass("Confirme a senha: ")
+        senha = getpass("Digite sua senha novamente: ")
+        confirmar = getpass("Confirme sua senha: ")
 
-    usuario = criar_usuario(
-        gerar_id(registros), nome, telefone, email,
-        sha256(senha.encode("utf-8")).hexdigest(), perfil
-    )
-    salvar_registro(ARQUIVO, usuario)
-    print(f"Cadastro realizado! Seu identificador é {usuario['id']}.")
-
-
-def autenticar_usuario():
-    print("\n--- ENTRAR ---")
-    email = input("E-mail: ").strip().lower()
-    senha = getpass("Senha: ")
+    # Criptografa a senha
     senha_hash = sha256(senha.encode("utf-8")).hexdigest()
 
-    for usuario in ler_registros(ARQUIVO):
-        if usuario["email"] == email and usuario["senha_hash"] == senha_hash:
-            print(f"Bem-vindo(a), {usuario['nome']}!")
-            return usuario
+    # Cria o usuário
+    usuario = criar_usuario(
+        gerar_id(registros),
+        nome,
+        telefone,
+        email,
+        senha_hash,
+        perfil
+    )
+
+    # Salva no arquivo
+    salvar_registro(ARQUIVO, usuario)
+
+    print("\nUsuário cadastrado com sucesso!")
+
+
+# Faz o login
+def autenticar_usuario():
+    print("\n--- LOGIN ---")
+
+    email = input("E-mail: ").strip().lower()
+    senha = getpass("Senha: ")
+
+    senha_hash = sha256(senha.encode("utf-8")).hexdigest()
+
+    usuarios = ler_registros(ARQUIVO)
+
+    for usuario in usuarios:
+        if usuario["email"] == email:
+            if usuario["senha_hash"] == senha_hash:
+                print("Login realizado com sucesso!")
+                return usuario
 
     print("E-mail ou senha incorretos.")
     return None
 
 
+# Mostra os usuários cadastrados
 def listar_usuarios():
     usuarios = ler_registros(ARQUIVO)
+
     if not usuarios:
         print("Nenhum usuário cadastrado.")
         return
+
     for usuario in usuarios:
-        print(f"ID: {usuario['id']} | Nome: {usuario['nome']} | Perfil: {usuario['perfil']}")
+        print("ID:", usuario["id"])
+        print("Nome:", usuario["nome"])
+        print("Perfil:", usuario["perfil"])
+        print("--------------------")
