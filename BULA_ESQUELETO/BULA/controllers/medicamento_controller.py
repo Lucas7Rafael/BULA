@@ -1,140 +1,89 @@
-from pathlib import Path
 from models.medicamento_model import criar_medicamento
+from utils.arquivos import ler_registros, salvar_registros
 
-ARQUIVO = Path("database/medicamentos.txt")
-CAMPOS = ("id", "usuario_id", "nome", "apresentacao", "dose_prescrita")
-
-
-def carregar_medicamentos():
-    medicamentos = []
-    if not ARQUIVO.exists():
-        return medicamentos
-    with ARQUIVO.open("r", encoding="utf-8") as arquivo:
-        for linha in arquivo:
-            partes = linha.strip().split(";")
-            if len(partes) == 5:
-                medicamentos.append({
-                    "id": partes[0], "usuario_id": partes[1],
-                    "nome": partes[2], "apresentacao": partes[3],
-                    "dose_prescrita": partes[4]
-                })
-    return medicamentos
+ARQUIVO = "medicamentos.txt"
+CAMPOS = ("id", "usuario_id", "nome", "dose")
 
 
-def salvar_medicamentos(medicamentos):
-    """Regrava o arquivo com os registros atuais de medicamentos."""
-    ARQUIVO.parent.mkdir(exist_ok=True)
-    with ARQUIVO.open("w", encoding="utf-8") as arquivo:
-        for medicamento in medicamentos:
-            arquivo.write(";".join(str(medicamento[campo]) for campo in CAMPOS) + "\n")
+def carregar():
+    return ler_registros(ARQUIVO, CAMPOS)
 
 
-def proximo_id(registros):
-    ids = [int(r["id"]) for r in registros if r["id"].isdigit()]
-    return str(max(ids, default=0) + 1)
-
-
-def cadastrar_medicamento(usuario):
-    print("\n--- CADASTRO DE MEDICAMENTO ---")
-    nome = input("Nome do medicamento: ").strip()
-    while not nome:
-        print("O nome não pode ficar vazio.")
-        nome = input("Nome do medicamento: ").strip()
-    apresentacao = input("Apresentação (ex.: comprimido, gotas): ").strip()
-    dose = input("Dose conforme a prescrição (ex.: 1 comprimido): ").strip()
-    if not apresentacao or not dose:
-        print("Apresentação e dose são obrigatórias. Cadastro cancelado.")
-        return
-
-    registros = carregar_medicamentos()
-    medicamento = criar_medicamento(
-        proximo_id(registros), usuario["id"], nome, apresentacao, dose
-    )
-    registros.append(medicamento)
-    salvar_medicamentos(registros)
-    print("Medicamento cadastrado com sucesso!")
+def meus_medicamentos(usuario):
+    meus = []
+    for item in carregar():
+        if item["usuario_id"] == usuario["id"]:
+            meus.append(item)
+    return meus
 
 
 def listar_medicamentos(usuario):
-    medicamentos = [m for m in carregar_medicamentos()
-                    if m["usuario_id"] == usuario["id"]]
-    print("\n--- MEUS MEDICAMENTOS ---")
+    medicamentos = meus_medicamentos(usuario)
+    print("\n--- MEDICAMENTOS ---")
     if not medicamentos:
         print("Nenhum medicamento cadastrado.")
+    for item in medicamentos:
+        print(item["id"], "-", item["nome"], "| Dose:", item["dose"])
+
+
+def cadastrar_medicamento(usuario):
+    nome = input("Medicamento: ").strip()
+    dose = input("Dose: ").strip()
+    if not nome or not dose:
+        print("Preencha nome e dose.")
         return
-    for m in medicamentos:
-        print(f"ID: {m['id']} | {m['nome']} | {m['apresentacao']} | Dose: {m['dose_prescrita']}")
+
+    medicamentos = carregar()
+    novo_id = str(len(medicamentos) + 1)
+    medicamentos.append(criar_medicamento(novo_id, usuario["id"], nome, dose))
+    salvar_registros(ARQUIVO, medicamentos, CAMPOS)
+    print("Medicamento cadastrado!")
 
 
 def editar_medicamento(usuario):
-    medicamentos = carregar_medicamentos()
-    meus_medicamentos = [m for m in medicamentos if m["usuario_id"] == usuario["id"]]
-    if not meus_medicamentos:
-        print("Não há medicamentos para editar.")
-        return
-
     listar_medicamentos(usuario)
-    identificador = input("Digite o ID do medicamento que deseja editar: ").strip()
-    medicamento = next((m for m in meus_medicamentos if m["id"] == identificador), None)
-    if medicamento is None:
-        print("Medicamento não encontrado.")
-        return
+    escolha = input("ID para editar: ")
 
-    print("Pressione Enter para manter o valor atual.")
-    nome = input(f"Nome [{medicamento['nome']}]: ").strip()
-    apresentacao = input(f"Apresentação [{medicamento['apresentacao']}]: ").strip()
-    dose = input(f"Dose [{medicamento['dose_prescrita']}]: ").strip()
-
-    medicamento["nome"] = nome or medicamento["nome"]
-    medicamento["apresentacao"] = apresentacao or medicamento["apresentacao"]
-    medicamento["dose_prescrita"] = dose or medicamento["dose_prescrita"]
-    salvar_medicamentos(medicamentos)
-    print("Medicamento atualizado com sucesso!")
+    for item in carregar():
+        if item["id"] == escolha and item["usuario_id"] == usuario["id"]:
+            nome = input("Novo nome (Enter mantém): ").strip()
+            dose = input("Nova dose (Enter mantém): ").strip()
+            if nome:
+                item["nome"] = nome
+            if dose:
+                item["dose"] = dose
+            todos = carregar()
+            for registro in todos:
+                if registro["id"] == escolha and registro["usuario_id"] == usuario["id"]:
+                    registro.update(item)
+            salvar_registros(ARQUIVO, todos, CAMPOS)
+            print("Medicamento atualizado!")
+            return
+    print("Medicamento não encontrado.")
 
 
 def excluir_medicamento(usuario):
-    medicamentos = carregar_medicamentos()
-    meus_medicamentos = [m for m in medicamentos if m["usuario_id"] == usuario["id"]]
-    if not meus_medicamentos:
-        print("Não há medicamentos para excluir.")
-        return
-
     listar_medicamentos(usuario)
-    identificador = input("Digite o ID do medicamento que deseja excluir: ").strip()
-    medicamento = next((m for m in meus_medicamentos if m["id"] == identificador), None)
-    if medicamento is None:
+    escolha = input("ID para excluir: ")
+    todos = carregar()
+    novos = [m for m in todos if not (
+        m["id"] == escolha and m["usuario_id"] == usuario["id"]
+    )]
+
+    if len(novos) == len(todos):
         print("Medicamento não encontrado.")
         return
 
-    from controllers.horario_controller import carregar_horarios
-    horarios_vinculados = [h for h in carregar_horarios()
-                           if h["usuario_id"] == usuario["id"]
-                           and h["medicamento_id"] == identificador]
-    if horarios_vinculados:
-        print("Não é possível excluir: existem horários vinculados a este medicamento.")
-        print("Exclua primeiro os horários associados e tente novamente.")
-        return
-
-    confirmacao = input(f"Confirma a exclusão de {medicamento['nome']}? (s/n): ").strip().lower()
-    if confirmacao != "s":
-        print("Exclusão cancelada.")
-        return
-
-    medicamentos = [m for m in medicamentos
-                    if not (m["id"] == identificador and m["usuario_id"] == usuario["id"])]
-    salvar_medicamentos(medicamentos)
-    print("Medicamento excluído com sucesso!")
+    salvar_registros(ARQUIVO, novos, CAMPOS)
+    from controllers.horario_controller import excluir_horarios_do_medicamento
+    excluir_horarios_do_medicamento(usuario, escolha)
+    print("Medicamento excluído!")
 
 
 def menu_medicamentos(usuario):
     while True:
-        print("\n--- MEDICAMENTOS ---")
-        print("1 - Cadastrar medicamento")
-        print("2 - Listar medicamentos")
-        print("3 - Editar medicamento")
-        print("4 - Excluir medicamento")
-        print("0 - Voltar")
-        opcao = input("Escolha: ").strip()
+        print("\n1 - Cadastrar | 2 - Listar | 3 - Editar | 4 - Excluir | 0 - Voltar")
+        opcao = input("Escolha: ")
         if opcao == "1":
             cadastrar_medicamento(usuario)
         elif opcao == "2":
