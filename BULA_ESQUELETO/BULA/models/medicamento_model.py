@@ -1,9 +1,2 @@
-def criar_medicamento(identificador, usuario_id, nome, apresentacao, dose):
-    """Monta o registro de um medicamento. Não define nem recomenda tratamento."""
-    return {
-        "id": identificador,
-        "usuario_id": usuario_id,
-        "nome": nome,
-        "apresentacao": apresentacao,
-        "dose_prescrita": dose,
-    }
+def criar_medicamento(id, usuario_id, nome, dose):
+    return {"id": id, "usuario_id": usuario_id, "nome": nome, "dose": dose}
